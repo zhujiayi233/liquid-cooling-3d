@@ -1,6 +1,6 @@
 # Data-Centre Liquid Cooling in 3D, and What It Means for the Grid
 
-[中文说明](README.zh-CN.md)
+[中文说明](README.zh-CN.md) · **Live page: https://zhujiayi233.github.io/liquid-cooling-3d/**
 
 An interactive three.js page that shows how four liquid-cooling designs move heat away from chips: cold plates,
 single-phase immersion, two-phase immersion, and the full rack-to-outdoor loop. Behind the animation is a small
