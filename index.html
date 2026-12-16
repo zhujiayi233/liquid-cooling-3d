@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>液冷原理 3D 演示</title>
+<meta name="claude:search" content="讲解数据中心液冷原理的 3D 交互页面，并从电网角度分析液冷数据中心。可以切换冷板式、单相浸没、两相浸没和整体冷却回路四个三维场景，调节功率、流量和温度，看冷却液由蓝变红、沸腾和冷凝；下方计算 24 小时用电负荷曲线、冷却系统参与需求响应的时长，以及余热回收能供暖多少户。参数都标了来源，深色背景，像一份可交互的工程分析报告。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b161b;--bg2:#10222a;--bg3:#0e1d24;--line:#24414c;--ink:#e8f0f2;--mute:#9fb3bb;--cold:#3db8ff;--hot:#ff5a36;--warn:#ffcf4a;--s1:#338ced;--s2:#e76624}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}html{scroll-padding-top:16px}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight","Noto Sans SC",system-ui,sans-serif;margin:0;line-height:1.15}
+h1{font-size:clamp(30px,4.4vw,46px);font-weight:700;line-height:1.05}
+h2{font-size:clamp(22px,2.6vw,30px);font-weight:700}
+h3{font-size:16px;font-weight:600;color:var(--mute);margin-bottom:10px}
+p{margin:0}a{color:#8fd6ff}
+.band{padding-block:clamp(24px,3.4vw,44px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.alt{background:var(--bg3);border-top:1px solid var(--line)}
+header p{color:var(--mute);max-width:66ch;margin:12px 0 14px}
+.toc{display:flex;gap:6px 18px;overflow-x:auto;font-size:15px;margin-bottom:18px}
+.toc a{flex:none;text-decoration:none;color:var(--mute);border-bottom:1px solid var(--line);padding:4px 0}
+.toc a:hover{color:var(--ink)}
+.tabs,.seg{display:flex;flex-wrap:wrap;gap:8px}
+.tabs button,.seg button{font:inherit;font-weight:600;color:var(--ink);background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:9px 18px;min-height:44px;cursor:pointer}
+.tabs button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--cold);border-color:var(--cold);color:#04131b}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--warn);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:20px;align-items:start}
+#view{position:relative;height:clamp(400px,66vh,700px);border-radius:14px;overflow:hidden;background:#09141a;border:1px solid var(--line)}
+#cv{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;left:0;top:0;font-size:13px;line-height:1.3;white-space:nowrap;background:rgba(7,17,22,.84);border:1px solid rgba(255,255,255,.16);border-radius:6px;padding:3px 8px;color:#e8f0f2;will-change:transform}
+.lb.c{color:#8fd6ff;border-color:rgba(61,184,255,.5)}.lb.h{color:#ff9a7a;border-color:rgba(255,90,54,.55)}
+#hud{position:absolute;left:14px;bottom:12px;right:14px;font-size:13px;color:var(--mute);pointer-events:none}
+#pause{position:absolute;right:12px;top:12px;font:inherit;font-size:14px;font-weight:600;color:var(--ink);background:rgba(16,34,42,.9);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-height:44px;cursor:pointer}
+.panel{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:16px}
+.panel>p{color:var(--mute);font-size:15px}
+.sl{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:15px}
+.sl b{font-family:"Inter Tight",sans-serif;font-weight:600}
+.sl input{grid-column:1/-1;width:100%;height:32px;accent-color:var(--cold);cursor:pointer}
+#mSl{display:grid;gap:10px}
+.reads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.reads div,.kpi div{border-top:1px solid var(--line);padding-top:8px}
+.reads span,.kpi span{display:block;font-size:13px;color:var(--mute)}
+.reads b,.kpi b{font:700 clamp(22px,2.4vw,30px)/1.1 "Inter Tight",sans-serif}
+.reads small,.kpi small{font-size:14px;color:var(--mute);margin-left:3px}
+.kpi em{display:block;font-style:normal;font-size:13px;color:var(--mute)}
+.formula{font-size:14px;color:var(--mute);background:#0b1a20;border-radius:8px;padding:10px 12px}
+.panel .note{font-size:13px;color:var(--mute)}
+.msg{font-size:15px;border-left:3px solid var(--cold);padding:4px 0 4px 12px}
+.msg.w{border-color:var(--warn);color:#ffe6a3}
+.scale{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:13px;color:var(--mute)}
+.scale i{height:8px;border-radius:4px;background:linear-gradient(90deg,#2a6bff,#38c7ff 23%,#f7e05c 46%,#ff8c29 69%,#ff3326)}
+.path{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 0;align-items:center}
+.path li{background:#173039;border-radius:999px;padding:6px 14px;font-size:15px}
+.path li+li{margin-left:22px}
+.path li+li::before{content:"→";color:var(--hot);position:relative;left:-26px;margin-right:-12px}
+.how{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:22px}
+.how ul{margin:0;padding-left:1.1em;display:grid;gap:6px}
+.lede{color:var(--mute);max-width:70ch;margin:10px 0 20px}
+.ctrl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 28px;align-items:end;margin-bottom:22px}
+.find{font:700 clamp(20px,2.4vw,28px)/1.25 "Inter Tight","Noto Sans SC",sans-serif;margin:6px 0 16px;max-width:900px}
+.kpi{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.kpi4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.chart{position:relative}
+#lcChart{width:100%;display:block;overflow:visible}
+#lcChart .gl{stroke:#1d3640;stroke-width:1}#lcChart .ax{fill:var(--mute);font-size:12px}
+#lcChart .s1{fill:none;stroke:var(--s1);stroke-width:2;stroke-linejoin:round}#lcChart .s2{fill:none;stroke:var(--s2);stroke-width:2;stroke-linejoin:round}
+#lcChart .lbl{fill:var(--ink);font-size:13px}#lcChart .hx{stroke:var(--mute);stroke-width:1}
+#lcChart .d1{fill:var(--s1);stroke:var(--bg);stroke-width:2}#lcChart .d2{fill:var(--s2);stroke:var(--bg);stroke-width:2}
+.legend{display:flex;gap:18px;font-size:14px;color:var(--mute);margin-bottom:6px}
+.legend i,#tip i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.k1{background:var(--s1)}.k2{background:var(--s2)}
+#tip{position:absolute;display:none;pointer-events:none;background:#071116;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;white-space:nowrap;z-index:2}
+#tip b,#tip span{display:block}
+.txt{max-width:78ch;margin-top:14px}
+details{margin-top:14px;font-size:14px}summary{cursor:pointer;color:var(--mute);min-height:32px}
+.sub{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;margin-top:40px;padding-top:30px;border-top:1px solid var(--line)}
+.sub .ctrl{grid-template-columns:minmax(0,1fr)}
+.rng{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:10px;align-items:center;margin-bottom:10px;font-size:15px}
+.rng>div{position:relative;height:26px;background:#132a33;border-radius:5px}
+.rng i{position:absolute;top:0;bottom:0;border-radius:5px;background:var(--cold)}
+.rng i.a{background:#5d7480}
+.rng em{position:absolute;top:2px;font-style:normal;font-size:13px;white-space:nowrap;color:var(--ink)}
+.steps{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}
+.steps li{display:grid;grid-template-columns:8em auto 1fr;gap:12px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:6px}
+.steps span,.steps em{font-size:14px;color:var(--mute);font-style:normal}
+.steps b{font:700 22px/1.2 "Inter Tight",sans-serif}
+.big{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center;margin:18px 0 28px;max-width:900px}
+.big b{font:700 clamp(40px,6vw,64px)/1 "Inter Tight",sans-serif;color:var(--cold)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}
+.scroll{overflow-x:auto;margin-top:18px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:500}
+tr.as td:nth-child(3){color:var(--warn)}
+.ref{text-decoration:none;font-size:13px}
+#srcList{font-size:14px;padding-left:1.6em;display:grid;gap:4px}#srcList a{overflow-wrap:anywhere}
+footer{font-size:13px;color:var(--mute)}
+@media(max-width:1000px){.kpi{grid-template-columns:repeat(3,minmax(0,1fr))}.sub{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}#view{height:clamp(360px,58vh,560px)}.how{grid-template-columns:minmax(0,1fr)}.ctrl{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.grid2{grid-template-columns:minmax(0,1fr)}.big{grid-template-columns:minmax(0,1fr);gap:8px}.kpi,.kpi4{grid-template-columns:repeat(2,minmax(0,1fr))}.rng{grid-template-columns:7em minmax(0,1fr)}.steps li{grid-template-columns:7em 1fr}.steps em{grid-column:2}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band" style="padding-bottom:18px"><div class="wrap">
+  <h1>液冷是怎么把热量带走的</h1>
+  <p>先用 3D 模型看清四种液冷的工作过程，再从电网的角度算一笔账：液冷数据中心是怎样的用电负荷，冷却系统能不能参与需求响应，余热能供暖多少户。所有参数都标了来源，假设值单独标出。</p>
+  <nav class="toc" aria-label="页面目录"><a href="#demo">3D 演示</a><a href="#grid">电网视角</a><a href="#check">模型校核</a><a href="#compare">为什么用液体</a><a href="#sources">参数与来源</a></nav>
+  <nav class="tabs" id="tabs" aria-label="液冷类型">
+    <button id="t-cold-plate" data-m="cold-plate">冷板式</button>
+    <button id="t-single-phase" data-m="single-phase">单相浸没式</button>
+    <button id="t-two-phase" data-m="two-phase">两相浸没式</button>
+    <button id="t-system" data-m="system">整体冷却回路</button>
+  </nav>
+</div></header>
+
+<main>
+<section class="band" id="demo" style="padding-top:0"><div class="wrap">
+  <div class="stage">
+    <div id="view">
+      <canvas id="cv" aria-label="液冷三维演示，粒子颜色表示冷却液温度"></canvas>
+      <div id="labels"></div>
+      <div id="hud">正在加载 3D 引擎…</div>
+      <button id="pause" type="button">暂停</button>
+    </div>
+    <aside class="panel">
+      <h2 id="mName">冷板式</h2>
+      <p id="mLead"></p>
+      <div id="mSl"></div>
+      <div class="reads" id="mReads"></div>
+      <p class="formula" id="mF"></p>
+      <p class="msg" id="mMsg"></p>
+      <p class="note" id="mNote"></p>
+      <div class="scale"><span>20°C</span><i></i><span>85°C</span></div>
+    </aside>
+  </div>
+  <div class="how">
+    <div><h3>热量的路径</h3><ol class="path" id="mPath"></ol></div>
+    <div><h3>优点</h3><ul id="mPro"></ul></div>
+    <div><h3>局限</h3><ul id="mCon"></ul></div>
+  </div>
+</div></section>
+
+<section class="band alt" id="grid"><div class="wrap">
+  <h2>电网视角：液冷数据中心是怎样的电力负荷</h2>
+  <p class="lede">把冷却系统的电耗按小时算出来，叠加在 IT 负荷上，就是电网看到的数据中心。气温取两座城市 7 月的平均最高、最低气温；冷却电耗和负荷曲线形状是本项目的假设，见文末参数表。</p>
+  <div class="ctrl">
+    <label class="sl" for="g-cap"><span>IT 装机容量</span><b id="g-cap-o"></b><input type="range" id="g-cap" min="1" max="100" step="1"></label>
+    <div><h3>城市与季节</h3><div class="seg"><button data-city="gz">广州 7 月</button><button data-city="ul">乌兰察布 7 月</button></div></div>
+    <div><h3>负荷类型</h3><div class="seg"><button data-type="train">AI 训练</button><button data-type="infer">推理与通用</button></div></div>
+  </div>
+  <p class="find" id="gFind"></p>
+  <div class="kpi" id="gKpi"></div>
+  <div class="legend"><span><i class="k1"></i>液冷（冷板，W32 设施水）</span><span><i class="k2"></i>风冷（冷冻水空调）</span></div>
+  <div class="chart"><svg id="lcChart" role="img" aria-label="24 小时数据中心总用电负荷，液冷与风冷对比"></svg><div id="tip"></div></div>
+  <p class="txt" id="gTxt"></p>
+  <details><summary>查看逐时数据</summary><div class="scroll"><table class="stack" id="gTable"></table></div></details>
+
+  <div class="sub">
+    <div>
+      <h2>冷却系统能参与需求响应吗</h2>
+      <p class="lede">电网高峰时关掉干冷器风机和冷机（泵继续转），IT 的发热暂时存进冷却液，让它升温。能撑多久取决于有多少液体、允许升温多少。</p>
+      <div class="ctrl">
+        <label class="sl" for="g-dT"><span>允许冷却液升温（W32 上限 32°C − 平时 25°C ≈ 7 K）</span><b id="g-dT-o"></b><input type="range" id="g-dT" min="2" max="15" step="1"></label>
+        <label class="sl" for="g-tank"><span>蓄冷水罐容积</span><b id="g-tank-o"></b><input type="range" id="g-tank" min="0" max="2000" step="50"></label>
+        <label class="sl" for="g-target"><span>目标持续时间</span><b id="g-target-o"></b><input type="range" id="g-target" min="5" max="120" step="5"></label>
+      </div>
+      <div class="kpi kpi4" id="drKpi"></div>
+      <div id="drBars"></div>
+      <p class="txt" id="drTxt"></p>
+    </div>
+    <div>
+      <h2>余热能供暖多少户</h2>
+      <p class="lede">液冷回水约 45°C，比风冷排风热得多。用热泵升到约 70°C 送进城市热网，这正是丹麦 Odense 的 Meta 数据中心在做的事 <span data-cite="odense"></span>。</p>
+      <div class="ctrl">
+        <label class="sl" for="g-capt"><span>液冷捕获的热量比例</span><b id="g-capt-o"></b><input type="range" id="g-capt" min="50" max="95" step="5"></label>
+        <label class="sl" for="g-cop"><span>热泵 COP</span><b id="g-cop-o"></b><input type="range" id="g-cop" min="2.5" max="7" step="0.5"></label>
+        <label class="sl" for="g-hi"><span>供暖热指标</span><b id="g-hi-o"></b><input type="range" id="g-hi" min="20" max="70" step="5"></label>
+      </div>
+      <ol class="steps" id="hrSteps"></ol>
+      <p class="txt" id="hrTxt"></p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="check"><div class="wrap">
+  <h2>模型校核：和公开数据对得上吗</h2>
+  <p class="lede">用模型算几个有公开数字的工况，逐项对比。对不上的地方如实列出。</p>
+  <div class="scroll"><table class="stack" id="valTable"></table></div>
+</div></section>
+
+<section class="band alt" id="compare"><div class="wrap">
+  <h2>为什么要用液体</h2>
+  <div class="big"><b>≈3,500×</b><p>体积相同、升高同样温度时，水吸收的热量约是空气的 3,500 倍（水 4.18 MJ/(m³·K)，空气 1.2 kJ/(m³·K)）。机柜功率从几 kW 涨到一百多 kW 以后，靠吹风已经很难把热量带走。</p></div>
+  <div class="grid2">
+    <div>
+      <h3>单机柜功率（kW）</h3>
+      <div class="rng"><span>2024 年平均机柜 <span data-cite="regDensity"></span></span><div><i class="a" style="left:0;width:5.2%"></i><em style="left:7%">6.8</em></div></div>
+      <div class="rng"><span>GB200 NVL72 整柜 <span data-cite="nvl72"></span></span><div><i style="left:0;width:92%"></i><em style="left:2%;color:#04131b">约 120</em></div></div>
+    </div>
+    <div>
+      <h3>PUE（越接近 1 越省电）</h3>
+      <div id="pueBars"></div>
+    </div>
+  </div>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>方案</th><th>液体接触电子元件</th><th>服务器和机房改造</th><th>主要顾虑</th></tr></thead>
+    <tbody>
+      <tr><td>风冷</td><td>否</td><td>无</td><td>功率密度上限低，风扇和空调耗电多</td></tr>
+      <tr><td>冷板式</td><td>否，只在冷板里流动</td><td>小：换装带冷板的服务器，加分液器和 CDU</td><td>接头漏液风险；内存、电源等仍要部分风冷</td></tr>
+      <tr><td>单相浸没</td><td>是，整机泡在液体里</td><td>大：专用液冷槽，服务器从顶部吊装维护</td><td>冷却液重量和成本；材料兼容性</td></tr>
+      <tr><td>两相浸没</td><td>是，整机泡在液体里且沸腾</td><td>大：密封槽体和冷凝系统</td><td>冷却液昂贵，氟化液受 PFAS 管控</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="sources"><div class="wrap">
+  <h2>参数与来源</h2>
+  <p class="lede">类型为“假设”的参数没有找到可直接引用的公开数据，是本项目的估计，结果对它们敏感的地方都做成了可调滑块。</p>
+  <div class="scroll"><table class="stack" id="parTable"></table></div>
+  <h3 style="margin-top:28px">参考资料</h3>
+  <ol id="srcList"></ol>
+</div></section>
+</main>
+
+<footer class="band alt"><div class="wrap">
+  简化工程模型：温度由 Q = ṁ·cp·ΔT 和集总热阻算出，冷却电耗按经验比例估算。用于理解原理和量级，不能代替工程设计。
+</div></footer>
+
+<script src="js/physics.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

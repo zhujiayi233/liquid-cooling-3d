@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>physics.js tests</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;margin:24px;background:#fff;color:#111}li.f{color:#b00020;font-weight:600}li.p{color:#0a6b2a}#sum{font-weight:700;font-size:18px}</style>
+</head>
+<body>
+<h1>physics.js tests</h1>
+<p id="sum">running…</p>
+<ol id="out"></ol>
+<script src="../js/physics.js"></script>
+<script>
+{
+const L = window.LC, res = [];
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+const t = (name, ok, got) => res.push({ name, ok: !!ok, got });
+
+/* energy balance: what the coolant carries equals what the chips produce */
+const cp = L.coldPlate({ p: 700, q: 2.1, t: 35 });
+t('cold plate: ṁ·cp·ΔT equals chip power', near(cp.m * L.C.pgCp * cp.d, 700, 1e-6), cp.m * L.C.pgCp * cp.d);
+t('cold plate: outlet = inlet + 2ΔT (two plates in series)', near(cp.tout, 35 + 2 * cp.d, 1e-9), cp.tout);
+t('cold plate: GPU 2 hotter than GPU 1 by exactly ΔT', near(cp.tb2 - cp.tb1, cp.d, 1e-9), cp.tb2 - cp.tb1);
+t('cold plate: default flow meets 1.5 L/min per kW', cp.lpmkw >= 1.5, cp.lpmkw);
+t('cold plate: 0.2 L/min flagged as extrapolation', L.coldPlate({ p: 700, q: 0.2, t: 35 }).extrap, true);
+
+/* resistance fit against the three published points, within 10 % */
+[[0.3, 0.031], [1.5, 0.017], [3, 0.012]].forEach(([q, r]) =>
+  t(`cold-plate R(${q} L/min) within 10% of ${r} K/W`, Math.abs(L.rColdPlate(q) - r) / r < 0.1, L.rColdPlate(q)));
+
+/* published operating point: GB200 NVL72, 120 kW at 180 L/min, vendor quotes ~10 K */
+const v = L.validation(), nv = v.find(r => r.k.includes('180'));
+t('NVL72 120 kW @180 L/min gives 9–11 K rise', nv.model > 9 && nv.model < 11, nv.model);
+
+const sp = L.singlePhase({ p: 2, q: 80, t: 35 });
+t('single-phase: energy balance', near(sp.m * L.C.oilCp * sp.d, sp.tot, 1e-6), sp.m * L.C.oilCp * sp.d);
+
+const tp = L.twoPhase({ p: 700, a: 60, q: 30, t: 30 });
+t('two-phase: boils at 49 °C with enough condenser capacity', tp.Tsat === 49 && !tp.cond, tp.Tsat);
+t('two-phase: vapour rate = heat / latent heat', near(tp.vap, tp.tot / 88, 1e-9), tp.vap);
+t('two-phase: hot condenser water raises the boiling point', L.twoPhase({ p: 700, a: 60, q: 30, t: 44 }).Tsat > 49, L.twoPhase({ p: 700, a: 60, q: 30, t: 44 }).Tsat);
+t('two-phase: 1000 W on 50 cm² (20 W/cm²) exceeds the 15 W/cm² limit', L.twoPhase({ p: 1000, a: 50, q: 30, t: 30 }).film, true);
+t('two-phase: 700 W on 60 cm² stays below the limit', !tp.film, tp.flux);
+
+t('loop: 25 °C outdoor meets W32 without a chiller', L.loop({ p: 120, q: 180, t: 25, w: 32 }).free, true);
+t('loop: 30 °C outdoor needs a chiller for W32', !L.loop({ p: 120, q: 180, t: 30, w: 32 }).free, false);
+t('loop: 30 °C outdoor is fine for W40', L.loop({ p: 120, q: 180, t: 30, w: 40 }).free, true);
+
+for (const city of ['gz', 'ul']) for (const type of ['train', 'infer']) {
+  const lc = L.loadCurve({ cap: 10, city, type });
+  t(`load curve ${city}/${type}: liquid peak below air peak`, lc.pkL.liq < lc.pkA.air, [lc.pkL.liq, lc.pkA.air]);
+  t(`load curve ${city}/${type}: every hourly PUE > 1`, lc.rows.every(r => r.pueL > 1 && r.pueA > 1), lc.pueL);
+}
+t('Ulanqab July: liquid needs no chiller all day', L.loadCurve({ cap: 10, city: 'ul', type: 'train' }).rows.every(r => L.overhead('liquid', r.T).chill === 0), true);
+
+const dr = L.demandResponse({ it: 9, plant: 1.5, vLoop: 20, vTank: 0, dT: 7, target: 30 });
+t('demand response: loop duration = ρ·V·cp·ΔT / heat', near(dr.secLoop, 20 * 1000 * 1.02 * 3970 * 7 / 9e6, 1e-6), dr.secLoop);
+const dr2 = L.demandResponse({ it: 9, plant: 1.5, vLoop: 20, vTank: dr.tankNeed, dT: 7, target: 30 });
+t('demand response: the computed tank size gives exactly the target', near(dr2.minAll, 30, 1e-6), dr2.minAll);
+
+const hr = L.heatRecovery({ it: 10, cap: 0.8, cop: 4, hi: 45, home: 100, hours: 2880 });
+t('heat recovery: heat out = recovered heat + heat-pump electricity', near(hr.out, hr.q + hr.el, 1e-9), hr.out);
+const od = v.find(r => r.k.includes('Odense'));
+t('Odense check: 45 MW gives 7,000–11,000 homes', od.model >= 7000 && od.model <= 11000, od.model);
+
+const fail = res.filter(r => !r.ok).length;
+document.getElementById('sum').textContent = fail ? `${fail} of ${res.length} failed` : `all ${res.length} passed`;
+document.getElementById('out').innerHTML = res.map(r => `<li class="${r.ok ? 'p' : 'f'}">${r.ok ? 'PASS' : 'FAIL'} ${r.name} <small>(${JSON.stringify(r.got)})</small></li>`).join('');
+window.__results = { total: res.length, failed: fail, list: res };
+}
+</script>
+</body>
+</html>
